@@ -1,7 +1,7 @@
 # contact-rows
 
-Rows of any app on a contact's page in BlackBerry 10's own Contacts, on a rooted phone: "WhatsApp voice call" under a number's call row,
-"WhatsApp chat" under its SMS row. A root addon puts them in once; each app then says which rows it wants. HyperBerry is the first to use it.
+Rows of any app on a contact's page in BlackBerry 10's own Contacts, on a rooted phone: "HyperBerry voice call" under a number's call row,
+"HyperBerry chat" under its SMS row. A root addon puts them in once; each app then says which rows it wants. HyperBerry is the first to use it.
 
 ## For an app
 
