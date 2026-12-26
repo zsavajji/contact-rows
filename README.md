@@ -1,29 +1,67 @@
-# contacts-patch
+# contact-rows
 
-Rows on a contact's page in BlackBerry 10's Contacts, on a rooted phone: "WhatsApp voice call" and "WhatsApp video call" under a number's
-call row, "WhatsApp chat" under its SMS row, all through HyperBerry. A trial by hand on the Classic (2026-12-26), not an addon yet.
+Rows of any app on a contact's page in BlackBerry 10's own Contacts, on a rooted phone: "WhatsApp voice call" under a number's call row,
+"WhatsApp chat" under its SMS row. A root addon puts them in once; each app then says which rows it wants. HyperBerry is the first to use it.
 
-- `src/DetailItem.qml` replaces `native/assets/DetailItem.qml` in `/apps/sys.pim.contacts.gYABgGsAOuzqCT1fu5Zx4sqrJdY`: the stock row as it is, and the new
-  ones under it. `src/*.png` go to `native/assets/images/`. All `apps:10064`, 0640. `stock/DetailItem.qml` is the original (10.5.330.690).
-- The list is built in `libContactsUIExtension.so`, so the rows can't be items of their own: they are the lower part of the stock row's.
-- The taps send `bb.action.SHARE` to `com.zsavajji.hyperberry.contact` with `TEL:<number>` as data, and `X-HYPERBERRY-CALL:audio` or `video` on a second line to call
-  (HyperBerry 1.2.0.533 or later). An action of our own finds no target from QML.
-- No QML file of our own: Contacts finds only the types in its `.assets.index`, and a missing one leaves the call and SMS rows empty (seen 2026-12-26).
-- Contacts reads the file when it starts: `slay` it by its pid (`pidin ar | grep pim.contacts`; its process name is another) after a change.
+## For an app
 
-- The call rows go by the stock row's icon: `ic_device`, `ic_home`, `ic_work`, and `ca_phone` for a number saved as "Other".
-- `/var/rootdata/contacts-patch/not-on-whatsapp` has the numbers known not to be on WhatsApp, " number number ", and hides their rows. HyperBerry's engine writes it
-  (`engine/bookcheck.go`) but never makes it, so make it once. Owner and group are HyperBerry's user and Contacts' group; the numbers below are the Classic's:
+1. **Take the invocation.** An invoke target in `bar-descriptor.xml` that accepts:
 
-  ```sh
-  F=/var/rootdata/contacts-patch/not-on-whatsapp
-  touch $F; chown 101891000:10064 $F; chmod 640 $F   # HyperBerry's: ls -ln .../com.zsavajji.hyperberry*/data/book.json
-  ```
+   ```xml
+   <filter>
+       <action>bb.action.SHARE</action>
+       <mime-type>text/vcard</mime-type>
+       <property var="uris" value="data://local"/>
+   </filter>
+   ```
 
-Undo, as root on the phone:
+   The action is always `bb.action.SHARE`: from Contacts' page an action of an app's own finds no target.
+
+2. **Say which rows.** When the app starts, and only if `/pps/services/contactrows` exists (else the addon isn't installed), write one PPS object there named
+   after the app, `/pps/services/contactrows/com.example.app`, with one attribute on one line:
+
+   ```
+   rows:json:[{"title":"Example call","under":"call","target":"com.example.app","data":"TEL:%n","icon":"/apps/<app's folder>/public/native/icon-90.png","hide":"com.example.app"}]
+   ```
+
+   | field | |
+   |---|---|
+   | `title` | the row's second line; the first is the number |
+   | `under` | `call`: with the number's call row. `message`: with its SMS row |
+   | `target` | the invoke target's id. The row shows only while the phone has it, so an app that is removed leaves none |
+   | `data` | what the target gets; `%n` becomes the number as it is saved, with or without its country code |
+   | `icon` | optional. A file Contacts may read: an asset with `public="true"`, or the app's icon, in `/apps/<folder>/public` |
+   | `hide` | optional. The name of a list of numbers without the row, below |
+
+   At most 12 rows in all. To take the rows away, delete the object.
+
+3. **Optional: leave out people who aren't on the service.** Write `/var/contact-rows/numbers/<the hide name>`, mode 0640: the numbers that get no row, with a space
+   before and after each. ` +393331234567 ` stands for one saved with `+` or `00`, ` 3331234567 ` for the same one saved without: put both. No list, or a number that
+   isn't in it: the row is there. The folder gives the file Contacts' group, so no other app can read it.
+
+HyperBerry's side is `engine/bookcheck.go`.
+
+## Install
+
+`./build.sh`, then on the phone, as root:
 
 ```sh
-cat /var/rootdata/contacts-patch/DetailItem.qml.stock > /apps/sys.pim.contacts.gYABgGsAOuzqCT1fu5Zx4sqrJdY/native/assets/DetailItem.qml
-rm /apps/sys.pim.contacts.gYABgGsAOuzqCT1fu5Zx4sqrJdY/native/assets/images/hyperberry*.png
-slay -f -s KILL PID   # from: pidin ar | grep pim.contacts
+/var/rootdata/installer /path/to/contact-rows.zip
 ```
+
+It restarts Contacts, and runs again at every boot, where it does nothing if the rows are in. Log: lines with `[CONTACTROWS]` in `/var/log/installer.log`.
+
+**Undo:** `sh /var/addons/contact-rows/init/start.sh off`. **Remove:** that, then delete `/var/addons/contact-rows` and `/var/contact-rows`.
+
+## How it works
+
+- `start.sh` makes Contacts' `DetailItem.qml` from the phone's own: `head.qml`, the stock row, `tail.qml`. The stock file is kept in `/var/contact-rows`. None of
+  BlackBerry's code ships with the addon.
+- The list on the page is built in `libContactsUIExtension.so`, so the rows can't be items of their own: they are the lower part of the stock row's.
+- A number's call row is known by its icon: `ic_device`, `ic_home`, `ic_work`, and `ca_phone` for one saved as "Other". A fax's or a pager's gets nothing.
+- `/pps/services/contactrows/.all` is every app's object in one read. Any app can add one: a row does nothing until it is tapped, and then only sends the number to its target.
+- No QML file of its own: Contacts finds only the types in its `.assets.index`, and a missing one leaves the call and SMS rows empty.
+- Contacts reads the file when it starts. Its process isn't called Contacts: `pidin ar | grep pim.contacts`.
+- What the page does: `slog2info | grep contact-rows`.
+
+`test/check.sh <stock DetailItem.qml>` makes the page as the phone would, parses it with the SDK's Qt 4.8 and runs its logic.
