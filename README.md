@@ -65,3 +65,7 @@ It restarts Contacts, and runs again at every boot, where it does nothing if the
 - What the page does: `slog2info | grep contact-rows`.
 
 `test/check.sh <stock DetailItem.qml>` makes the page as the phone would, parses it with the SDK's Qt 4.8 and runs its logic.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). An app may carry `contact-rows.zip` as it is.
