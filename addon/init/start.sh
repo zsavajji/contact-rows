@@ -12,8 +12,10 @@ say() { echo "[CONTACTROWS] $(date) $*" >> $LOG; echo "$*"; }
 ours() { grep "contact-rows:" "$1" >/dev/null 2>&1; }
 stock() { ! ours "$1" && grep "item.icon" "$1" >/dev/null 2>&1 && grep "item.value" "$1" >/dev/null 2>&1; }
 # Contacts reads the file when it starts. Its process has another name than the app's: by pid.
+# slay returns how many it ended, not 0: true.
 restart() {
     pidin ar | grep "libsys.pim.contacts.so" | grep -v grep | while read pid rest; do slay -f -s KILL $pid; done
+    true
 }
 
 set -- "$1" $(ls -lnd /apps/sys.pim.contacts.*)
@@ -54,3 +56,4 @@ if [ "$(cksum < $OWN/DetailItem.qml.new)" = "$(cksum < $QML)" ]; then
 else
     cat $OWN/DetailItem.qml.new > "$QML" && restart && say "rows on in Contacts"
 fi
+rm $OWN/DetailItem.qml.new
